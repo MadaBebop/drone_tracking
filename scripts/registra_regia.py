@@ -47,7 +47,19 @@ PANNELLO_W, PANNELLO_H = 640, 480
 CONSOLE_Y = BANDA + PANNELLO_H    # la console occupa il resto
 RIGHE_CONSOLE = 8
 CAMPIONI_AL_SECONDO = 8           # fotogrammi per secondo simulato
-FPS_USCITA = 16
+FPS_USCITA = 25
+QUALITA_JPEG = 95                 # fotogrammi intermedi: il testo resta nitido
+AGGANCIO_NORMALE_S = 12.0         # secondi di aggancio mostrati a velocita 1
+CARTELLO_S = 4.0                  # cartello iniziale
+CARTELLO = (
+    ('Drone intercettore autonomo', 1.2, (240, 240, 240)),
+    ('Allerta dalla stazione a terra, lancio automatico,', 0.7, (200, 200, 200)),
+    ('riconoscimento dello Shahed dalla sagoma, rientro.', 0.7, (200, 200, 200)),
+    ('Simulazione Gazebo + ArduPilot SITL. Tempo simulato:', 0.6, (150, 150, 150)),
+    ('i tratti accelerati sono indicati sul fotogramma (x2, x4).', 0.6, (150, 150, 150)),
+    ('Multimedia Hackathon PN 2026 - in collaborazione con', 0.6, (150, 150, 150)),
+    ('Fabbrica Italiana Droni S.r.l.s.', 0.6, (150, 150, 150)),
+)
 
 RAGGIO_OPERATIVO_M = 440.0        # mission_node, raggio_operativo_m
 # Esche statiche di sim/worlds/iris_runway.sdf (esca_auto_rossa, esca_furgone).
@@ -133,17 +145,25 @@ def nome_breve(nome):
 def velocita_riproduzione(tempi, fasi, eventi, calma):
     """Fattore di accelerazione di ogni fotogramma.
 
-    Normale in aggancio e attorno a ogni evento, doppia in ricerca, `calma`
-    altrove. La ricerca resta piu lenta del resto perche e li che si vede il
-    drone inseguire le allerte, ma a velocita normale una ricerca di due
-    minuti teneva in piedi da sola mezzo video.
+    Normale attorno a ogni evento e nei primi secondi di ogni aggancio, doppia
+    in ricerca, `calma` altrove. La ricerca resta piu lenta del resto perche e
+    li che si vede il drone inseguire le allerte, ma a velocita normale una
+    ricerca di due minuti teneva in piedi da sola mezzo video. Con lo Shahed
+    fermo l'aggancio dura minuti: i primi AGGANCIO_NORMALE_S mostrano il
+    riconoscimento, il resto e il drone fermo sopra di lui, e scorre veloce.
     """
     eventi = sorted(eventi)
     risultato = []
+    inizio_aggancio = None
     for t, fase in zip(tempi, fasi):
         if fase.startswith('AGGANCIO'):
-            risultato.append(1.0)
-            continue
+            if inizio_aggancio is None:
+                inizio_aggancio = t
+            if t - inizio_aggancio <= AGGANCIO_NORMALE_S:
+                risultato.append(1.0)
+                continue
+        else:
+            inizio_aggancio = None
         # Primo evento non precedente a t - DOPO: e vicino se cade entro t + PRIMA.
         k = bisect.bisect_left(eventi, t - DOPO_EVENTO_S)
         vicino = k < len(eventi) and eventi[k] <= t + PRIMA_EVENTO_S
@@ -469,7 +489,7 @@ def crea_registratore(cartella_frame, rientro_s):
 
             img = self.componi(verita)
             percorso = os.path.join(self.cartella, f'{len(self.fotogrammi):06d}.jpg')
-            cv2.imwrite(percorso, img, [cv2.IMWRITE_JPEG_QUALITY, 85])
+            cv2.imwrite(percorso, img, [cv2.IMWRITE_JPEG_QUALITY, QUALITA_JPEG])
             self.fotogrammi.append((self.relativo(), self.fase, percorso))
             self.ultimo_arrivo = time.monotonic()
             if len(self.fotogrammi) % (CAMPIONI_AL_SECONDO * 15) == 0:
@@ -545,15 +565,43 @@ def crea_registratore(cartella_frame, rientro_s):
 
 
 # ------------------------------------------------------------- scrittura
+def apri_scrittore(destinazione):
+    """H.264 se OpenCV lo sa scrivere, altrimenti MPEG-4.
+
+    H.264 a parita di dimensione e molto piu nitido sul testo della console e
+    della fascia di stato: e il video che si proietta alla giuria.
+    """
+    for codice in ('avc1', 'mp4v'):
+        scrittore = cv2.VideoWriter(destinazione, cv2.VideoWriter_fourcc(*codice),
+                                    FPS_USCITA, (LARGHEZZA, ALTEZZA))
+        if scrittore.isOpened():
+            print(f'  codifica video: {codice}', flush=True)
+            return scrittore
+        scrittore.release()
+    raise RuntimeError(f'OpenCV non riesce a scrivere {destinazione}')
+
+
+def disegna_cartello():
+    """Il cartello iniziale: che cosa si guarda e come leggerlo."""
+    img = np.full((ALTEZZA, LARGHEZZA, 3), NERO[0], np.uint8)
+    cv2.rectangle(img, (120, 150), (220, 166), (26, 35, 200), -1)    # barra rossa
+    y = 240
+    for testo, scala, colore in CARTELLO:
+        spessore = 2 if scala >= 1.0 else 1
+        cv2.putText(img, testo, (120, y), FONT, scala, colore, spessore, cv2.LINE_AA)
+        y += 70 if scala >= 1.0 else 40
+    return img
+
+
 def scrivi_video(fotogrammi, eventi, calma, destinazione):
     tempi = [f[0] for f in fotogrammi]
     fasi = [f[1] for f in fotogrammi]
     velocita = velocita_riproduzione(tempi, fasi, eventi, calma)
     indici = piano_uscita(tempi, velocita, FPS_USCITA)
-    scrittore = cv2.VideoWriter(destinazione, cv2.VideoWriter_fourcc(*'mp4v'),
-                                FPS_USCITA, (LARGHEZZA, ALTEZZA))
-    if not scrittore.isOpened():
-        raise RuntimeError(f'OpenCV non riesce a scrivere {destinazione}')
+    scrittore = apri_scrittore(destinazione)
+    cartello = disegna_cartello()
+    for _ in range(int(CARTELLO_S * FPS_USCITA)):
+        scrittore.write(cartello)
     precedente, img = None, None
     for i in indici:
         if i != precedente:

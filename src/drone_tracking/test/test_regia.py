@@ -72,6 +72,23 @@ def test_si_accelera_solo_lontano_dagli_eventi_e_fuori_dall_aggancio():
     assert r.velocita_riproduzione([60.0], ['RICERCA'], [21.0], 1.0) == [1.0]
 
 
+def test_un_aggancio_lungo_scorre_veloce_dopo_i_primi_secondi():
+    """Con lo Shahed fermo l'aggancio dura minuti: se ne mostra l'inizio."""
+    r = script_regia()
+    tempi = [100.0 + k for k in range(60)]
+    fasi = ['AGGANCIO'] * 60
+    v = r.velocita_riproduzione(tempi, fasi, [100.0], 4.0)
+    assert v[0] == 1.0 and v[int(r.AGGANCIO_NORMALE_S)] == 1.0
+    assert v[-1] == 4.0
+
+
+def test_il_cartello_iniziale_ha_la_misura_del_video():
+    r = script_regia()
+    img = r.disegna_cartello()
+    assert img.shape == (r.ALTEZZA, r.LARGHEZZA, 3)
+    assert img.max() > 100                          # c'e del testo
+
+
 def test_il_piano_rispetta_il_tempo_simulato_diviso_la_velocita():
     r = script_regia()
     tempi = [k * 0.125 for k in range(80)]          # 10 s simulati a 8 campioni/s
