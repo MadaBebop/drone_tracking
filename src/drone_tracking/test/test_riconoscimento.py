@@ -36,6 +36,14 @@ def poligono_m(img, punti_m, centro_px, angolo, px_m, colore):
     cv2.fillPoly(img, [np.array(punti, np.int32)], colore)
 
 
+def baricentro(angolo, px_m, centro_px=(320, 240)):
+    """Baricentro in pixel dello Shahed disegnato da solo, su fondo vuoto."""
+    vuoto = np.zeros((ALTEZZA, LARGHEZZA), np.uint8)
+    poligono_m(vuoto, SAGOMA_DELTA, centro_px, angolo, px_m, 255)
+    m = cv2.moments(vuoto, binaryImage=True)
+    return m['m10'] / m['m00'], m['m01'] / m['m00']
+
+
 def rettangolo_m(img, lato_x, lato_y, centro_px, angolo, px_m, colore):
     a, b = lato_x / 2.0, lato_y / 2.0
     poligono_m(img, ((a, b), (-a, b), (-a, -b), (a, -b)), centro_px, angolo, px_m, colore)
@@ -57,13 +65,23 @@ def test_il_delta_e_riconosciuto_in_ogni_orientamento(angolo):
     img, px_m = scena(angolo)
     bersaglio, esche = classifica(img, px_m)
     assert bersaglio is not None
-    # Il baricentro del triangolo sta a un terzo dalla coda, non nell'origine
-    # della sagoma: e li che il rilevatore deve indicare il bersaglio.
-    gx = sum(x for x, _ in SAGOMA_DELTA) / 3.0
-    atteso = (320 + gx * math.cos(angolo) * px_m, 240 - gx * math.sin(angolo) * px_m)
-    assert math.dist(bersaglio['centro'], atteso) < 2.0
+    # Il baricentro della sagoma non sta nella sua origine: e li che il
+    # rilevatore deve indicare il bersaglio. Lo si ricava disegnandola da sola.
+    assert math.dist(bersaglio['centro'], baricentro(angolo, px_m)) < 3.0
+    # Auto e furgone scartati: per forma, o il furgone gia per taglia (11 m2
+    # contro i 3.4 dello Shahed).
     motivi = sorted(e['motivo'] for e in esche)
-    assert motivi == ['rettangolo', 'rettangolo']
+    assert len(motivi) == 2
+    assert set(motivi) <= {'rettangolo', 'troppo grande'}
+
+
+def test_la_sagoma_dello_shahed_e_un_delta_con_il_muso():
+    """Il muso che sporge abbassa la solidita, ma resta lontano da un'auto."""
+    img, px_m = scena(0.4)
+    bersaglio, _ = classifica(img, px_m)
+    assert bersaglio is not None
+    assert bersaglio['estensione'] < 0.6
+    assert 0.62 <= bersaglio['solidita'] < 0.9
 
 
 def test_senza_il_delta_le_esche_non_vengono_agganciate():

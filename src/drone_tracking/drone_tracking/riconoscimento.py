@@ -2,9 +2,10 @@
 """Riconoscimento del bersaglio dalla SAGOMA, non dal colore.
 
 Il rilevatore a colore prendeva la macchia rossa piu grande: avrebbe
-agganciato qualunque auto rossa. Qui il bersaglio e un drone ad ala delta
-(tipo Shahed, 3.5 x 2.5 m) e lo si riconosce dalla forma vista dall'alto,
-scartando le esche che un rilevatore a colore o a macchia prenderebbe.
+agganciato qualunque auto rossa. Qui il bersaglio e uno Shahed (ala a delta
+con fusoliera dal muso tondo, 3.5 x 2.5 m) e lo si riconosce dalla forma
+vista dall'alto, scartando le esche che un rilevatore a colore o a macchia
+prenderebbe.
 
   1. terreno: il prato e il colore dominante del fotogramma. Si prende la
      mediana in Lab e si tengono i pixel che se ne discostano; un filtro
@@ -27,9 +28,26 @@ salvati dalla simulazione.
 import cv2
 import numpy as np
 
-# Sagoma del bersaglio vista dall'alto, in metri, muso su +x.
-SAGOMA_DELTA = ((1.75, 0.0), (-1.75, 1.25), (-1.75, -1.25))
-AREA_DELTA_M2 = 0.5 * 3.5 * 2.5
+# Sagoma dello Shahed vista dall'alto, in metri, muso su +x: il muso tondo e
+# la fusoliera (larga 0.4 m) sporgono davanti all'ala a delta, che si innesta
+# sulla fusoliera a x = 0.22 e finisce con il bordo d'uscita dritto a -1.75.
+# Deve combaciare con il modello `bersaglio` di sim/worlds/iris_runway.sdf.
+SAGOMA_DELTA = (
+    (1.75, 0.0), (1.69, 0.1), (1.55, 0.2), (0.224, 0.2),
+    (-1.75, 1.25), (-1.75, -1.25),
+    (0.224, -0.2), (1.55, -0.2), (1.69, -0.1),
+)
+
+
+def area_poligono(punti):
+    """Area di un poligono semplice, con la formula di Gauss."""
+    doppia = 0.0
+    for (x0, y0), (x1, y1) in zip(punti, punti[1:] + punti[:1]):
+        doppia += x0 * y1 - x1 * y0
+    return abs(doppia) / 2.0
+
+
+AREA_DELTA_M2 = area_poligono(SAGOMA_DELTA)
 
 
 def modello_contorno(sagoma=SAGOMA_DELTA, scala_px=40.0):
@@ -110,7 +128,7 @@ def nome_forma(misure):
 
 
 def classifica(frame, px_per_m=None, soglia_terreno=28.0, tolleranza_area=2.5,
-               estensione_massima=0.72, solidita_minima=0.88, area_minima_px=60.0,
+               estensione_massima=0.72, solidita_minima=0.62, area_minima_px=60.0,
                disuniformita_massima=12.0):
     """Il bersaglio nel fotogramma, e le esche scartate con il loro motivo.
 
@@ -120,9 +138,13 @@ def classifica(frame, px_per_m=None, soglia_terreno=28.0, tolleranza_area=2.5,
     solidita 0.97 e 237 px contro i 180 attesi, mentre i falsi positivi erano
     puntini nel riflesso rumoroso della telecamera, piu piccoli e frastagliati.
     Gli ultimi quindici, di forma plausibile per caso, avevano disuniformita
-    fra 16 e 54; il delta vero 0. Restituisce (bersaglio, esche):
-    bersaglio e un dizionario di misure con 'contorno', oppure None; esche e
-    una lista di dizionari con 'contorno' e 'motivo'.
+    fra 16 e 54; il delta vero 0. La solidita minima e scesa a 0.62 con lo
+    Shahed realistico: la fusoliera che sporge davanti all'ala lascia due
+    rientranze ai lati del muso, e a 50 m la sagoma intera vale 0.70-0.75.
+
+    Restituisce (bersaglio, esche): bersaglio e un dizionario di misure con
+    'contorno', oppure None; esche e una lista di dizionari con 'contorno' e
+    'motivo'.
     """
     altezza, larghezza = frame.shape[:2]
     maschera = maschera_non_terreno(frame, soglia_terreno)

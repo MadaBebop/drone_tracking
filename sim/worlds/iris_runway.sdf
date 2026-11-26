@@ -45,7 +45,12 @@
       <cast_shadows>true</cast_shadows>
       <pose>0 0 10 0 0 0</pose>
       <diffuse>0.8 0.8 0.8 1</diffuse>
-      <specular>0.8 0.8 0.8 1</specular>
+      <!-- Niente riflesso speculare. Con 0.8 l'erba produceva una chiazza di
+           puntini luminosi che, con il drone livellato, cadeva al centro
+           dell'immagine: proprio dove il controllo porta il bersaglio, che
+           li veniva scartato come superficie non uniforme. Il drone lo
+           riconosceva, lo centrava e in quel momento lo perdeva. -->
+      <specular>0 0 0 1</specular>
       <attenuation>
         <range>1000</range>
         <constant>0.9</constant>
@@ -88,27 +93,66 @@
          quota, con 90 gradi di campo e 640 pixel, un metro vale 6.4 pixel e
          il delta ne occupa circa 22x16. Un quadricottero da mezzo metro ne
          occuperebbe 3, e nessun algoritmo ne riconoscerebbe la forma.
-         static: il moto e interamente comandato da target_mover_node via
-         set_pose, che orienta anche il muso nella direzione di marcia.
+         static: la posa e comandata da target_mover_node via set_pose. Nel
+         modo di default ("fermo") lo Shahed resta parcheggiato a terra.
          Niente ombra: attaccata alla sagoma ne deformerebbe il contorno. -->
     <model name="bersaglio">
       <static>true</static>
       <pose>150 150 0.05 0 0 0</pose>
       <link name="link">
-        <visual name="visual">
+        <!-- Come lo Shahed vero, muso su +x: fusoliera cilindrica dal muso
+             arrotondato che sporge davanti all'ala, ala a delta con il bordo
+             d'uscita dritto, due derive verticali alle estremita. -->
+        <visual name="ala">
           <cast_shadows>false</cast_shadows>
+          <pose>0 0 0.15 0 0 0</pose>
           <geometry>
-            <!-- Triangolo estruso verso l'alto: muso su +x. -->
             <polyline>
-              <point>1.75 0</point>
+              <point>0.6 0</point>
               <point>-1.75 1.25</point>
               <point>-1.75 -1.25</point>
-              <height>0.3</height>
+              <height>0.06</height>
             </polyline>
           </geometry>
           <material>
-            <ambient>0.22 0.23 0.25 1</ambient>
-            <diffuse>0.22 0.23 0.25 1</diffuse>
+            <ambient>0.3 0.31 0.32 1</ambient>
+            <diffuse>0.3 0.31 0.32 1</diffuse>
+          </material>
+        </visual>
+        <visual name="fusoliera">
+          <cast_shadows>false</cast_shadows>
+          <pose>-0.025 0 0.2 0 1.5708 0</pose>
+          <geometry><cylinder><radius>0.2</radius><length>3.15</length></cylinder></geometry>
+          <material>
+            <ambient>0.3 0.31 0.32 1</ambient>
+            <diffuse>0.3 0.31 0.32 1</diffuse>
+          </material>
+        </visual>
+        <visual name="muso">
+          <cast_shadows>false</cast_shadows>
+          <pose>1.55 0 0.2 0 0 0</pose>
+          <geometry><sphere><radius>0.2</radius></sphere></geometry>
+          <material>
+            <ambient>0.3 0.31 0.32 1</ambient>
+            <diffuse>0.3 0.31 0.32 1</diffuse>
+          </material>
+        </visual>
+        <visual name="deriva_sinistra">
+          <cast_shadows>false</cast_shadows>
+          <pose>-1.5 1.23 0.35 0 0 0</pose>
+          <geometry><box><size>0.5 0.04 0.4</size></box></geometry>
+          <material>
+            <ambient>0.3 0.31 0.32 1</ambient>
+            <diffuse>0.3 0.31 0.32 1</diffuse>
+          </material>
+        </visual>
+        <visual name="deriva_destra">
+          <cast_shadows>false</cast_shadows>
+          <pose>-1.5 -1.23 0.35 0 0 0</pose>
+          <geometry><box><size>0.5 0.04 0.4</size></box></geometry>
+          <material>
+            <ambient>0.3 0.31 0.32 1</ambient>
+            <diffuse>0.3 0.31 0.32 1</diffuse>
           </material>
         </visual>
       </link>

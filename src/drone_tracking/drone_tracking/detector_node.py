@@ -59,7 +59,7 @@ class DetectorNode(Node):
         self.modalita_rilevamento = parametro(self, 'modalita_rilevamento', 'sagoma')
         self.soglia_terreno = parametro(self, 'soglia_terreno', 28.0)
         self.estensione_massima = parametro(self, 'estensione_massima', 0.72)
-        self.solidita_minima = parametro(self, 'solidita_minima', 0.88)
+        self.solidita_minima = parametro(self, 'solidita_minima', 0.62)
         # Piu stretta di `tolleranza_area` del colore: la sagoma intera non
         # cambia area con l'orientamento, e i falsi positivi sono piccoli.
         self.tolleranza_area_sagoma = parametro(self, 'tolleranza_area_sagoma', 2.5)

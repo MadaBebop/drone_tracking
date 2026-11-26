@@ -114,11 +114,15 @@ class TargetMoverNode(Node):
         # fattore dieci ogni venticinque secondi. Passati trenta secondi due
         # prove "identiche" non condividono piu lo stimolo.
         #
-        # `reattivo` resta il default e mostra il sistema; `prefissato` lo
-        # rende misurabile, perche la traiettoria diventa funzione del solo
-        # tempo trascorso. Si sceglie a caldo, prima di avviare la missione:
-        #   ros2 param set /target_mover_node modo_bersaglio prefissato
-        self.modo = parametro(self, 'modo_bersaglio', 'reattivo', 'modo')
+        # `reattivo` mostra l'inseguimento di un bersaglio che scappa;
+        # `prefissato` lo rende misurabile, perche la traiettoria diventa
+        # funzione del solo tempo trascorso; `fermo`, il default dal 26
+        # novembre, e lo scenario della sfida: uno Shahed a terra, parcheggiato
+        # o sulla rampa, che non si sposta da solo. Il drone lo deve trovare,
+        # riconoscere e tenere d'occhio. Si sceglie a caldo, prima di avviare
+        # la missione:
+        #   ros2 param set /target_mover_node modo_bersaglio reattivo
+        self.modo = parametro(self, 'modo_bersaglio', 'fermo', 'modo')
         self.istante_prima_evasione_s = parametro(
             self, 'istante_prima_evasione_s', 30.0)
         # Periodo fra l'inizio di una fuga e quello della successiva: deve
@@ -213,7 +217,7 @@ class TargetMoverNode(Node):
         # Nel modo prefissato la fuga la governa l'orologio, non l'aggancio:
         # guardare la fase della missione rimetterebbe il drone dentro l'anello
         # che questo modo esiste per aprire.
-        if self.modo == 'prefissato':
+        if self.modo in ('prefissato', 'fermo'):
             return
 
         if FaseMissione.AGGANCIO.value in msg.data and self.fase == FaseBersaglio.PATTUGLIO:
@@ -380,7 +384,7 @@ class TargetMoverNode(Node):
 
         # Missione non ancora avviata: il bersaglio sta dove e, ma la posa va
         # comunque comandata, altrimenti la fisica di Gazebo se ne impossessa.
-        if self.missione_in_attesa:
+        if self.missione_in_attesa or self.modo == 'fermo':
             self._invia_posa(self.pos_x, self.pos_y, self.quota_modello)
             return
 

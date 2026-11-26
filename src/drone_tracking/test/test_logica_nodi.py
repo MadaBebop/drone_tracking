@@ -1389,6 +1389,29 @@ def bersaglio_prefissato():
     return nodo
 
 
+def test_lo_shahed_fermo_resta_dove_e_anche_quando_e_agganciato():
+    """Il default dal 26 novembre: uno Shahed a terra non si sposta da solo.
+
+    Prima il bersaglio orbitava e scappava dieci secondi dopo ogni aggancio,
+    e il drone lo perdeva per costruzione invece di restargli sopra.
+    """
+    nodo = TargetMoverNode()
+    try:
+        assert nodo.modo == 'fermo'
+        pose = []
+        nodo._invia_posa = lambda x, y, z: pose.append((x, y))
+        nodo.on_stato_missione(String(data=FaseMissione.ATTESA.value))
+        partenza = (nodo.pos_x, nodo.pos_y)
+        nodo.on_stato_missione(String(data=FaseMissione.TRASFERIMENTO.value))
+        for _ in range(50):
+            nodo.on_stato_missione(String(data=FaseMissione.AGGANCIO.value))
+            nodo.muovi_bersaglio()
+        assert nodo.fase == FaseBersaglio.PATTUGLIO, 'e partita una fuga'
+        assert pose and all(p == partenza for p in pose)
+    finally:
+        nodo.destroy_node()
+
+
 def test_la_traiettoria_prefissata_non_dipende_dal_drone():
     """Lo stimolo deve essere lo stesso qualunque cosa faccia l inseguitore.
 
