@@ -856,6 +856,9 @@ def immagine_con_rosso(larghezza_px, altezza_px, dimensione=(640, 480)):
 
 def detector_in_volo(quota=50.0):
     nodo = DetectorNode()
+    # Queste prove riguardano il ripiego a colore; la sagoma ha le sue in
+    # test_riconoscimento.py.
+    nodo.modalita_rilevamento = 'colore'
     nodo.fase_missione = FaseMissione.PATTUGLIAMENTO.value
     nodo.quota = quota
     nodo.target_pub = Raccoglitore()

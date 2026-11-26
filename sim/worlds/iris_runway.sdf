@@ -81,36 +81,36 @@
     </include>
 
 
-    <!-- Bersaglio mobile rosso.
-         static: il moto è interamente comandato da target_mover_node via
-         set_pose. Lasciandolo dinamico la fisica se ne impossessava fra un
-         comando e l'altro: essendo una sfera senza attrito di rotolamento,
-         accumulava velocità e scivolava via dalla traiettoria prevista. -->
+    <!-- Bersaglio: drone ad ala delta tipo Shahed, 3.5 m di lunghezza e
+         2.5 m di apertura, grigio scuro. Il drone lo riconosce dalla SAGOMA,
+         non dal colore (detector_node, modalita "sagoma").
+         Le dimensioni sono quelle vere e anche il minimo utile: a 50 m di
+         quota, con 90 gradi di campo e 640 pixel, un metro vale 6.4 pixel e
+         il delta ne occupa circa 22x16. Un quadricottero da mezzo metro ne
+         occuperebbe 3, e nessun algoritmo ne riconoscerebbe la forma.
+         static: il moto e interamente comandato da target_mover_node via
+         set_pose, che orienta anche il muso nella direzione di marcia.
+         Niente ombra: attaccata alla sagoma ne deformerebbe il contorno. -->
     <model name="bersaglio">
       <static>true</static>
-      <pose>150 150 0.8 0 0 0</pose>
+      <pose>150 150 0.05 0 0 0</pose>
       <link name="link">
         <visual name="visual">
+          <cast_shadows>false</cast_shadows>
           <geometry>
-            <!-- Veicolo, non piu sfera da 60 cm. Il motivo e geometrico: a
-                 50 m di quota, con 90 gradi di campo e 640 pixel, ogni pixel
-                 copre 0.0025 rad e la sfera occuperebbe 29 px^2, sotto la
-                 soglia di rilevamento. Un veicolo di 4x2 m ne occupa 531,
-                 cinque volte la soglia. La quota serve per contenere un
-                 bersaglio veloce nell'inquadratura, e la dimensione del
-                 bersaglio e il prezzo della quota. -->
-            <box><size>4.0 2.0 1.6</size></box>
+            <!-- Triangolo estruso verso l'alto: muso su +x. -->
+            <polyline>
+              <point>1.75 0</point>
+              <point>-1.75 1.25</point>
+              <point>-1.75 -1.25</point>
+              <height>0.3</height>
+            </polyline>
           </geometry>
           <material>
-            <ambient>1 0 0 1</ambient>
-            <diffuse>1 0 0 1</diffuse>
+            <ambient>0.22 0.23 0.25 1</ambient>
+            <diffuse>0.22 0.23 0.25 1</diffuse>
           </material>
         </visual>
-        <collision name="collision">
-          <geometry>
-            <box><size>4.0 2.0 1.6</size></box>
-          </geometry>
-        </collision>
       </link>
       <!--
         Il movimento del bersaglio è gestito da target_mover_node via
@@ -120,6 +120,38 @@
         <time>/<pose> degli actor, quindi collassavano tutti su (0,0) e
         producevano solo una spinta parassita verso l'origine.
       -->
+    </model>
+
+    <!-- Esche: oggetti che un rilevatore a colore o a macchia aggancerebbe,
+         piazzati dove il bersaglio attende e orbita. Il drone li vede e li
+         deve scartare per la forma. L'auto rossa e il vecchio bersaglio. -->
+    <model name="esca_auto_rossa">
+      <static>true</static>
+      <pose>170 170 0.8 0 0 0.6</pose>
+      <link name="link">
+        <visual name="visual">
+          <cast_shadows>false</cast_shadows>
+          <geometry><box><size>4.0 2.0 1.6</size></box></geometry>
+          <material>
+            <ambient>1 0 0 1</ambient>
+            <diffuse>1 0 0 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="esca_furgone">
+      <static>true</static>
+      <pose>205 128 1.0 0 0 -0.4</pose>
+      <link name="link">
+        <visual name="visual">
+          <cast_shadows>false</cast_shadows>
+          <geometry><box><size>5.0 2.2 2.0</size></box></geometry>
+          <material>
+            <ambient>0.3 0.3 0.32 1</ambient>
+            <diffuse>0.3 0.3 0.32 1</diffuse>
+          </material>
+        </visual>
+      </link>
     </model>
 
   </world>

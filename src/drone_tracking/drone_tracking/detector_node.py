@@ -10,6 +10,7 @@ import numpy as np
 from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy
 from drone_tracking.mission_node import FaseMissione  # type: ignore
 from drone_tracking.parametri import parametro  # type: ignore
+from drone_tracking.riconoscimento import classifica, disegna, px_per_metro  # type: ignore
 
 class DetectorNode(Node):
     def __init__(self):
@@ -49,11 +50,28 @@ class DetectorNode(Node):
         self.saturazione_minima = parametro(self, 'saturazione_minima', 120)
         self.valore_minimo      = parametro(self, 'valore_minimo', 70)
 
+        # Come si riconosce il bersaglio:
+        #   sagoma  la forma vista dall'alto di un drone ad ala delta, che
+        #           scarta auto, furgoni e macchie dello stesso colore
+        #           (riconoscimento.py);
+        #   colore  la macchia rossa piu grande, il metodo precedente: resta
+        #           come ripiego, attivabile a caldo con ros2 param set.
+        self.modalita_rilevamento = parametro(self, 'modalita_rilevamento', 'sagoma')
+        self.soglia_terreno = parametro(self, 'soglia_terreno', 28.0)
+        self.estensione_massima = parametro(self, 'estensione_massima', 0.72)
+        self.solidita_minima = parametro(self, 'solidita_minima', 0.88)
+        # Piu stretta di `tolleranza_area` del colore: la sagoma intera non
+        # cambia area con l'orientamento, e i falsi positivi sono piccoli.
+        self.tolleranza_area_sagoma = parametro(self, 'tolleranza_area_sagoma', 2.5)
+        self.disuniformita_massima = parametro(self, 'disuniformita_massima', 12.0)
+        self.esche_viste = 0
+
         # Dimensioni note del bersaglio e semicampo dell'ottica: da questi e
         # dalla quota si ricava quanti pixel deve occupare. Un blob che si
         # discosta di piu di `tolleranza_area` volte non e quel bersaglio.
-        self.lunghezza_bersaglio_m = parametro(self, 'lunghezza_bersaglio_m', 4.0)
-        self.larghezza_bersaglio_m = parametro(self, 'larghezza_bersaglio_m', 2.0)
+        # Il drone ad ala delta e lungo 3.5 m con 2.5 m di apertura.
+        self.lunghezza_bersaglio_m = parametro(self, 'lunghezza_bersaglio_m', 3.5)
+        self.larghezza_bersaglio_m = parametro(self, 'larghezza_bersaglio_m', 2.5)
         # Quattro volte in piu o in meno: copre l'orientamento del veicolo e la
         # visione parziale al bordo dell'inquadratura, dove meta del bersaglio
         # e fuori campo e l'area dimezza.
@@ -129,6 +147,38 @@ class DetectorNode(Node):
             return True
         return attesa / self.tolleranza_area <= area <= attesa * self.tolleranza_area
 
+    def _rileva_sagoma(self, frame, point_msg):
+        """Cerca il drone ad ala delta per forma; annota il fotogramma.
+
+        L'uscita e la stessa del rilevatore a colore (x, y normalizzate e z =
+        area in pixel, zero se assente), cosi tracker, controllo e missione
+        non cambiano.
+        """
+        h, w = frame.shape[:2]
+        px_m = px_per_metro(w, self.quota, self.tan_semi_fov_o)
+        bersaglio, esche = classifica(
+            frame, px_m, soglia_terreno=self.soglia_terreno,
+            tolleranza_area=self.tolleranza_area_sagoma,
+            estensione_massima=self.estensione_massima,
+            solidita_minima=self.solidita_minima,
+            disuniformita_massima=self.disuniformita_massima,
+            area_minima_px=min(self.area_minima_px, 60.0))
+        disegna(frame, bersaglio, esche)
+        if esche:
+            self.esche_viste += len(esche)
+            self.get_logger().info(
+                'Esche scartate: {} ({}), {} dall avvio'.format(
+                    len(esche), ', '.join(e['motivo'] for e in esche),
+                    self.esche_viste),
+                throttle_duration_sec=5.0)
+        if bersaglio is None:
+            point_msg.point.x = point_msg.point.y = point_msg.point.z = 0.0
+            return
+        px, py = bersaglio['centro']
+        point_msg.point.x = (px - w / 2) / (w / 2)
+        point_msg.point.y = (py - h / 2) / (h / 2)
+        point_msg.point.z = float(bersaglio['area'])
+
     def on_image(self, msg: Image):
         point_msg = PointStamped()
         # L'istante e quello dell'otturatore, non quello della pubblicazione:
@@ -142,6 +192,12 @@ class DetectorNode(Node):
             return
 
         frame = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
+
+        if self.modalita_rilevamento == 'sagoma':
+            self._rileva_sagoma(frame, point_msg)
+            self._pubblica_rilevamento(point_msg)
+            self.debug_pub.publish(self.bridge.cv2_to_imgmsg(frame, encoding='bgr8'))
+            return
 
         # Rilevamento colore rosso in HSV
         hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)

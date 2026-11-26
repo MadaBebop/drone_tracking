@@ -50,6 +50,8 @@ CAMPIONI_AL_SECONDO = 8           # fotogrammi per secondo simulato
 FPS_USCITA = 16
 
 RAGGIO_OPERATIVO_M = 440.0        # mission_node, raggio_operativo_m
+# Esche statiche di sim/worlds/iris_runway.sdf (esca_auto_rossa, esca_furgone).
+ESCHE = (((170.0, 170.0), 'auto'), ((205.0, 128.0), 'furgone'))
 CONFINE_M = 500.0                 # sicurezza_node, raggio_max
 
 # Intorno a un evento il video torna a velocita normale: prima per vedere
@@ -245,6 +247,12 @@ class Mappa:
                 cv2.polylines(img, [np.array(punti, np.int32)], False,
                               tuple(int(c * 0.55) for c in colore), 1, cv2.LINE_AA)
 
+        # Esche statiche del mondo: il drone le vede e le deve scartare.
+        for (ex, ey), nome in ESCHE:
+            px, py = self.px(ex, ey)
+            cv2.rectangle(img, (px - 4, py - 4), (px + 4, py + 4), GIALLO, 1)
+            cv2.putText(img, nome, (px + 7, py + 4), FONT, 0.38, GIALLO, 1, cv2.LINE_AA)
+
         # Stazione a terra
         sx, sy = self.px(0, 0)
         cv2.rectangle(img, (sx - 5, sy - 5), (sx + 5, sy + 5), BIANCO, -1)
@@ -263,7 +271,8 @@ class Mappa:
             cv2.fillPoly(img, [np.array([punta, sin1, sin2], np.int32)], AZZURRO, cv2.LINE_AA)
 
         # Legenda e scala
-        voci = (('drone', AZZURRO), ('bersaglio (vero)', ROSSO),
+        voci = (('drone', AZZURRO), ('bersaglio: drone ala delta', ROSSO),
+                ('esche (auto, furgone)', GIALLO),
                 ('allerte della stazione', ARANCIO), ('limite operativo 440 m', GRIGIO))
         for k, (testo, colore) in enumerate(voci):
             y = self.h - 14 - 18 * (len(voci) - 1 - k)

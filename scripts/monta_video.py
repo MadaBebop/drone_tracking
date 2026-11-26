@@ -12,11 +12,9 @@ deve sapere che il video e montato, non scoprirlo.
 
 Scrive accanto all'originale un file *_montato.mp4. L'originale resta intatto.
 
-Il bersaglio si riconosce dai segni che il rilevatore disegna sul fotogramma:
-il contorno verde attorno al blob e il rosso del bersaglio stesso. La fascia
-in alto con fase e quota viene esclusa, perche e testo bianco su nero e non
-c'entra. Si conta ogni fotogramma visibile, anche quando il rilevatore non lo
-riquadra: la perdita e la ripresa dell'aggancio sono la parte interessante.
+Il bersaglio si riconosce dal segno che il rilevatore disegna sul fotogramma:
+il contorno verde attorno alla sagoma riconosciuta. La fascia in alto con fase
+e quota viene esclusa, perche e testo bianco su nero e non c'entra.
 
 Su un portatile lento la registrazione di una missione e quasi tutta
 pattugliamento a vuoto: nella prova del 12 novembre il bersaglio si vedeva in
@@ -49,8 +47,10 @@ def bersaglio_visibile(img):
     corpo = img[FASCIA_PX:, :].astype(np.int16)
     b, g, r = corpo[..., 0], corpo[..., 1], corpo[..., 2]
     contorno_verde = np.count_nonzero((g > 180) & (r < 90) & (b < 90))
-    rosso = np.count_nonzero((r > 150) & (g < 70) & (b < 70))
-    return contorno_verde > MIN_PX or rosso > MIN_PX
+    # Il rosso contava finche il bersaglio era rosso. Ora il bersaglio e un
+    # drone grigio riconosciuto dalla sagoma, e il rosso e l'auto esca: conta
+    # solo il contorno verde del riconoscimento (le esche sono in giallo).
+    return contorno_verde > MIN_PX
 
 
 def tratti_visibili(percorso):

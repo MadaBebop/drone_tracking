@@ -141,9 +141,15 @@ class TargetMoverNode(Node):
         self.proc_pendente  = None
 
         self.nome_modello  = 'bersaglio'
-        # Meta dell'altezza del veicolo: lo appoggia a terra invece di
-        # interrarlo o farlo levitare.
-        self.quota_modello = 0.8
+        # Il bersaglio e un drone ad ala delta appoggiato a terra: la sua
+        # sagoma e estrusa verso l'alto dalla quota della posa, quindi basta
+        # sollevarlo di pochi centimetri perche non si compenetri con il prato.
+        self.quota_modello = 0.05
+        # Rotta del modello: il muso punta dove il bersaglio si muove. Si
+        # ricava dallo spostamento fra due pose, cosi vale per ogni modo di
+        # moto, anche quello prefissato che non aggiorna `velocita`.
+        self.imbardata = 0.0
+        self.ultima_posa = None
         self.servizio_posa = '/world/iris_runway/set_pose'
 
         if GZ_BINDINGS:
@@ -416,15 +422,27 @@ class TargetMoverNode(Node):
         # self.get_logger().info(
         #     f'[{self.fase}] Bersaglio -> ({self.pos_x:.1f}, {self.pos_y:.1f})')
 
+    def _aggiorna_imbardata(self, x, y):
+        """Rotta dallo spostamento rispetto all'ultima posa, se si e mosso."""
+        if self.ultima_posa is not None:
+            dx, dy = x - self.ultima_posa[0], y - self.ultima_posa[1]
+            if math.hypot(dx, dy) > 0.05:
+                self.imbardata = math.atan2(dy, dx)
+        self.ultima_posa = (x, y)
+        return self.imbardata
+
     def _invia_posa(self, x, y, z):
         """Comanda la posa del bersaglio nel simulatore."""
+        imbardata = self._aggiorna_imbardata(x, y)
+        qz, qw = math.sin(imbardata / 2.0), math.cos(imbardata / 2.0)
         if self.gz_node is not None:
             req = GzPose()
             req.name = self.nome_modello
             req.position.x = float(x)
             req.position.y = float(y)
             req.position.z = float(z)
-            req.orientation.w = 1.0
+            req.orientation.z = qz
+            req.orientation.w = qw
             esito, risposta = self.gz_node.request(
                 self.servizio_posa, req, GzPose, GzBoolean, 200)
             if not esito or not risposta.data:
@@ -448,7 +466,7 @@ class TargetMoverNode(Node):
 
         req = (f'name: "{self.nome_modello}" '
                f'position: {{x: {x:.3f}, y: {y:.3f}, z: {z:.3f}}} '
-               f'orientation: {{w: 1.0}}')
+               f'orientation: {{z: {qz:.4f}, w: {qw:.4f}}}')
         self.proc_pendente = subprocess.Popen(
             ['gz', 'service', '-s', self.servizio_posa,
              '--reqtype', 'gz.msgs.Pose', '--reptype', 'gz.msgs.Boolean',
