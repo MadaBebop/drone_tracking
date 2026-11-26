@@ -430,9 +430,15 @@ def crea_registratore(cartella_frame, rientro_s):
             self.allerte.append((istante, p.x, p.y, msg.pose.covariance[0] ** 0.5))
 
         def su_stato_volo(self, msg):
+            # Una perdita momentanea di heartbeat arriva come armed=False: nel
+            # volo del 26 era sembrata un atterraggio e aveva chiuso la
+            # registrazione a 240 m da casa. Da scollegati non si sa nulla.
+            if not msg.connected:
+                return
             if msg.mode != self.modo or msg.armed != self.armato:
                 self.evento()
-            if self.armato and not msg.armed and self.rientro_inviato is not None:
+            if (self.armato and not msg.armed and self.rientro_inviato is not None
+                    and self.quota is not None and self.quota < 1.5):
                 self.atterrato = self.relativo()
             self.modo, self.armato = msg.mode, msg.armed
 
